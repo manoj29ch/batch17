@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BlinkIT Power BI Dashboard | Interactive Analytics</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;400;500;600;700;800&display=swap');
+        * { font-family: 'Inter', sans-serif; }
+        
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #e2e8f0; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: #facc15; border-radius: 10px; }
+        
+        .visual-card {
+            transition: all 0.2s ease;
+            background: white;
+        }
+        
+        .kpi-card {
+            transition: all 0.2s ease;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+            border-left: 4px solid #facc15;
+        }
+        .kpi-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1);
+        }
+        .kpi-card:active {
+            transform: translateY(0);
+        }
+        
+        .chart-clickable {
+            cursor: pointer;
+        }
+        
+        .data-bar {
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+        .data-bar:hover {
+            opacity: 0.8;
+            transform: translateX(4px);
+        }
+        
+        .table-row {
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .table-row:hover {
+            background-color: #fef3c7 !important;
+        }
+        
+        .loader {
+            border: 3px solid #e2e8f0;
+            border-top: 3px solid #facc15;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        .drop-zone {
+            border: 2px dashed #facc15;
+            background: #fefce8;
+            transition: all 0.3s ease;
+        }
+        .drop-zone:hover, .drop-zone.drag-over { background: #fef3c7; border-color: #eab308; }
+        
+        .stat-number { font-size: 28px; font-weight: 800; }
+        @media (min-width: 768px) { .stat-number { font-size: 32px; } }
+        
+        .chart-container { position: relative; height: 280px; width: 100%; }
+        
+        .progress-bar-fill { transition: width 0.6s ease-out; }
+        
+        /* Power BI selection highlight */
+        .selected-for-crossfilter {
+            filter: drop-shadow(0 0 0 2px #facc15);
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+<div class="min-h-screen">
+    <!-- Header - Clean Power BI Style -->
+    <div class="bg-white shadow-sm border-b border-gray-200 px-6 py-4 sticky top-0 z-20">
+        <div class="flex items-center gap-3">
+            <div class="bg-yellow-400 w-10 h-10 rounded-xl flex items-center justify-center">
+                <i class="fas fa-bolt text-black text-xl"></i>
+            </div>
+            <div>
+                <h1 class="font-extrabold text-2xl tracking-tight">Blink<span class="text-yellow-500">IT</span> Grocery Analytics</h1>
+                <p class="text-xs text-gray-500">Power BI Style Dashboard | Click any visual to cross-filter</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="p-6">
+        <!-- File Upload Zone -->
+        <div id="uploadZone" class="drop-zone rounded-2xl p-12 text-center mb-6">
+            <i class="fas fa-file-excel text-6xl text-yellow-500 mb-4"></i>
+            <h3 class="text-xl font-bold text-gray-800 mb-2">Upload Your Excel File</h3>
+            <p class="text-gray-500 mb-4">Upload "BlinkIT Grocery Data.xlsx" to start analysis</p>
+            <input type="file" id="fileInput" accept=".xlsx, .xls" class="hidden">
+            <button id="uploadBtn" class="bg-yellow-400 hover:bg-yellow-500 text-black px-6 py-3 rounded-xl font-semibold transition shadow-md">
+                <i class="fas fa-upload mr-2"></i> Select File
+            </button>
+            <p class="text-xs text-gray-400 mt-3">Drag & drop or click to upload</p>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loadingState" style="display: none;" class="flex items-center justify-center h-96">
+            <div class="loader"></div>
+            <p class="ml-3 text-gray-500">Loading dashboard...</p>
+        </div>
+
+        <!-- Dashboard Content -->
+        <div id="dashboardContent" style="display: none;">
+            <!-- KPI Row - Click to Reset All Filters -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6" id="kpiContainer"></div>
+
+            <!-- Chart Row 1 -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                <div class="bg-white rounded-xl shadow-sm p-5 visual-card">
+                    <h3 class="font-semibold text-gray-800 mb-3 text-sm uppercase tracking-wide flex items-center gap-2">
+                        <i class="fas fa-chart-line text-yellow-500"></i> Sales by Outlet Establishment Year
+                    </h3>
+                    <div class="chart-container"><canvas id="yearChart"></canvas></div>
+                    <p class="text-xs text-gray-400 text-center mt-2">Click on any point to filter by year</p>
+                </div>
+                <div class="bg-white rounded-xl shadow-sm p-5 visual-card">
+                    <h3 class="font-semibold text-gray-800 mb-3 text-sm uppercase tracking-wide flex items-center gap-2">
+                        <i class="fas fa-chart-pie text-yellow-500"></i> Sales by Fat Content
+                    </h3>
+                    <div class="chart-container"><canvas id="fatDonut"></canvas></div>
+                    <p class="text-xs text-gray-400 text-center mt-2">Click on any segment to filter by fat content</p>
+                </div>
+            </div>
+
+            <!-- Chart Row 2 -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                <div class="bg-white rounded-xl shadow-sm p-5 visual-card">
+                    <h3 class="font-semibold text-gray-800 mb-3 text-sm uppercase tracking-wide flex items-center gap-2">
+                        <i class="fas fa-boxes text-yellow-500"></i> Sales by Item Type
+                    </h3>
+                    <div style="height: 320px;"><canvas id="itemTypeBar"></canvas></div>
+                    <p class="text-xs text-gray-400 text-center mt-2">Click on any bar to filter by item category</p>
+                </div>
+                <div class="bg-white rounded-xl shadow-sm p-5 visual-card">
+                    <h3 class="font-semibold text-gray-800 mb-3 text-sm uppercase tracking-wide flex items-center gap-2">
+                        <i class="fas fa-store text-yellow-500"></i> Sales by Outlet Size
+                    </h3>
+                    <div class="chart-container"><canvas id="sizeDonut"></canvas></div>
+                    <p class="text-xs text-gray-400 text-center mt-2">Click on any segment to filter by outlet size</p>
+                </div>
+            </div>
+
+            <!-- Chart Row 3 -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                <div class="bg-white rounded-xl shadow-sm p-5 visual-card">
+                    <h3 class="font-semibold text-gray-800 mb-3 text-sm uppercase tracking-wide flex items-center gap-2">
+                        <i class="fas fa-location-dot text-yellow-500"></i> Sales by Outlet Location Tier
+                    </h3>
+                    <div id="locationBars" class="space-y-4"></div>
+                    <p class="text-xs text-gray-400 text-center mt-2">Click on any bar to filter by location tier</p>
+                </div>
+                <div class="bg-white rounded-xl shadow-sm p-5 visual-card">
+                    <h3 class="font-semibold text-gray-800 mb-3 text-sm uppercase tracking-wide flex items-center gap-2">
+                        <i class="fas fa-chart-bar text-yellow-500"></i> Fat Content by Outlet Type
+                    </h3>
+                    <div class="chart-container"><canvas id="fatByOutlet"></canvas></div>
+                    <p class="text-xs text-gray-400 text-center mt-2">Click on any bar to filter by outlet type</p>
+                </div>
+            </div>
+
+            <!-- Outlet Type Table -->
+            <div class="bg-white rounded-xl shadow-sm p-5 visual-card">
+                <h3 class="font-semibold text-gray-800 mb-3 text-sm uppercase tracking-wide flex items-center gap-2">
+                    <i class="fas fa-table-list text-yellow-500"></i> Outlet Type Performance Matrix
+                </h3>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-sm" id="outletTable">
+                        <thead class="bg-gray-50 border-b">
+                            <tr>
+                                <th class="p-3 text-left font-semibold">Outlet Type</th>
+                                <th class="p-3 text-right font-semibold">Total Sales</th>
+                                <th class="p-3 text-right font-semibold">No of Items</th>
+                                <th class="p-3 text-right font-semibold">Avg Sales</th>
+                                <th class="p-3 text-right font-semibold">Avg Rating</th>
+                                <th class="p-3 text-right font-semibold">Item Visibility</th>
+                            </tr>
+                        </thead>
+                        <tbody id="outletTableBody"></tbody>
+                    </table>
+                </div>
+                <p class="text-xs text-gray-400 text-center mt-2">Click on any row to filter by outlet type</p>
+            </div>
+            
+            <!-- Reset Hint -->
+            <div class="mt-4 text-center">
+                <p class="text-xs text-gray-400"><i class="fas fa-info-circle mr-1"></i> Click on any KPI card to reset all filters and see full data</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let originalData = [];
+    let filteredData = [];
+    let charts = {};
+    let currentFilters = { location: null, size: null, itemType: null, fat: null, outletType: null, year: null };
+    let activeFilterType = null;
+    let activeFilterValue = null;
+    
+    function standardizeFat(fat) {
+        if (!fat) return "Unknown";
+        const f = String(fat).toLowerCase().trim();
+        if (f === "low fat" || f === "lf") return "Low Fat";
+        if (f === "regular" || f === "reg") return "Regular";
+        return f.charAt(0).toUpperCase() + f.slice(1);
+    }
+    
+    function processExcelData(rows) {
+        return rows.map(row => ({
+            Sales: parseFloat(row.Sales) || 0,
+            Rating: parseFloat(row.Rating) || 0,
+            "Item Visibility": parseFloat(row["Item Visibility"] || row["Item_Visibility"] || 0),
+            "Outlet Establishment Year": parseInt(row["Outlet Establishment Year"] || row["Outlet_Establishment_Year"] || 0),
+            "Item Fat Content": row["Item Fat Content"] || row["Item_Fat_Content"] || "Regular",
+            "Item Type": row["Item Type"] || row["Item_Type"] || "Unknown",
+            "Outlet Location Type": row["Outlet Location Type"] || row["Outlet_Location_Type"] || "Unknown",
+            "Outlet Size": row["Outlet Size"] || row["Outlet_Size"] || "Medium",
+            "Outlet Type": row["Outlet Type"] || row["Outlet_Type"] || "Unknown"
+        }));
+    }
+    
+    function applyFilters() {
+        filteredData = originalData.filter(row => {
+            if (currentFilters.year !== null && row["Outlet Establishment Year"] !== currentFilters.year) return false;
+            if (currentFilters.fat !== null && standardizeFat(row["Item Fat Content"]) !== currentFilters.fat) return false;
+            if (currentFilters.itemType !== null && row["Item Type"] !== currentFilters.itemType) return false;
+            if (currentFilters.size !== null && row["Outlet Size"] !== currentFilters.size) return false;
+            if (currentFilters.location !== null && row["Outlet Location Type"] !== currentFilters.location) return false;
+            if (currentFilters.outletType !== null && row["Outlet Type"] !== currentFilters.outletType) return false;
+            return true;
+        });
+        renderDashboard();
+    }
+    
+    function setCrossFilter(filterType, value) {
+        // Reset all filters
+        currentFilters = { location: null, size: null, itemType: null, fat: null, outletType: null, year: null };
+        // Set the new filter
+        currentFilters[filterType] = value;
+        activeFilterType = filterType;
+        activeFilterValue = value;
+        applyFilters();
+    }
+    
+    function resetAllFilters() {
+        currentFilters = { location: null, size: null, itemType: null, fat: null, outletType: null, year: null };
+        activeFilterType = null;
+        activeFilterValue = null;
+        applyFilters();
+    }
+    
+    function formatMoney(value) {
+        if (value >= 1000000) return `$${(value / 1000000).toFixed(2)}M`;
+        if (value >= 1000) return `$${(value / 1000).toFixed(1)}K`;
+        return `$${value.toFixed(2)}`;
+    }
+    
+    function animateCounter(elementId, target, prefix = '$', suffix = '', isInteger = false) {
+        const element = document.getElementById(elementId);
+        if (!element) return;
+        let current = 0;
+        const steps = 40;
+        const increment = target / steps;
+        let step = 0;
+        const interval = setInterval(() => {
+            step++;
+            current += increment;
+            if (step >= steps) { current = target; clearInterval(interval); }
+            const displayValue = isInteger ? Math.round(current) : current.toFixed(2);
+            element.innerHTML = `${prefix}${displayValue}${suffix}`;
+        }, 15);
+    }
+    
+    function renderKPIs() {
+        const totalSales = filteredData.reduce((sum, r) => sum + r.Sales, 0);
+        const avgSales = filteredData.length ? totalSales / filteredData.length : 0;
+        const totalItems = filteredData.reduce((sum, r) => sum + r.Sales, 0);
+        const avgRating = filteredData.length ? filteredData.reduce((sum, r) => sum + r.Rating, 0) / filteredData.length : 0;
+        
+        const container = document.getElementById('kpiContainer');
+        container.innerHTML = `
+            <div class="bg-white rounded-xl shadow-sm p-5 kpi-card" data-kpi="reset">
+                <p class="text-gray-500 text-sm font-medium">TOTAL SALES</p>
+                <p id="totalSalesKPI" class="stat-number font-extrabold text-gray-800 mt-1">$0</p>
+                <p class="text-xs text-gray-400 mt-2">Click to reset filters</p>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm p-5 kpi-card" data-kpi="reset">
+                <p class="text-gray-500 text-sm font-medium">AVERAGE SALES</p>
+                <p id="avgSalesKPI" class="stat-number font-extrabold text-gray-800 mt-1">$0</p>
+                <p class="text-xs text-gray-400 mt-2">Click to reset filters</p>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm p-5 kpi-card" data-kpi="reset">
+                <p class="text-gray-500 text-sm font-medium">NUMBER OF ITEMS</p>
+                <p id="totalItemsKPI" class="stat-number font-extrabold text-gray-800 mt-1">0</p>
+                <p class="text-xs text-gray-400 mt-2">Click to reset filters</p>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm p-5 kpi-card" data-kpi="reset">
+                <p class="text-gray-500 text-sm font-medium">AVERAGE RATING</p>
+                <p id="avgRatingKPI" class="stat-number font-extrabold text-gray-800 mt-1">0</p>
+                <p class="text-xs text-gray-400 mt-2">Click to reset filters</p>
+            </div>
+        `;
+        
+        animateCounter('totalSalesKPI', totalSales, '$', '', false);
+        animateCounter('avgSalesKPI', avgSales, '$', '', false);
+        animateCounter('totalItemsKPI', totalItems, '', '', true);
+        animateCounter('avgRatingKPI', avgRating, '', '', false);
+        
+        // Add click handlers to KPI cards to reset filters
+        document.querySelectorAll('.kpi-card').forEach(card => {
+            card.addEventListener('click', () => resetAllFilters());
+        });
+    }
+    
+    function updateCharts() {
+        // Year Chart
+        const yearMap = new Map();
+        filteredData.forEach(r => { const y = r["Outlet Establishment Year"]; if (y) yearMap.set(y, (yearMap.get(y) || 0) + r.Sales); });
+        const sortedYears = Array.from(yearMap.keys()).sort();
+        if (charts.yearChart) charts.yearChart.destroy();
+        charts.yearChart = new Chart(document.getElementById('yearChart'), {
+            type: 'line',
+            data: { labels: sortedYears, datasets: [{ label: 'Sales ($)', data: sortedYears.map(y => yearMap.get(y)), borderColor: '#facc15', backgroundColor: 'rgba(250,204,21,0.1)', fill: true, tension: 0.4, pointBackgroundColor: '#facc15', pointBorderColor: '#fff', pointBorderWidth: 2, pointRadius: 6, pointHoverRadius: 10 }] },
+            options: { responsive: true, maintainAspectRatio: false, onClick: (e, active) => { if (active.length) { const year = sortedYears[active[0].index]; setCrossFilter('year', year); } }, plugins: { tooltip: { callbacks: { label: (ctx) => `$${ctx.raw.toLocaleString()}` } }, legend: { display: false } } }
+        });
+        
+        // Fat Donut
+        const fatMap = new Map();
+        filteredData.forEach(r => { const f = standardizeFat(r["Item Fat Content"]); fatMap.set(f, (fatMap.get(f) || 0) + r.Sales); });
+        if (charts.fatDonut) charts.fatDonut.destroy();
+        charts.fatDonut = new Chart(document.getElementById('fatDonut'), {
+            type: 'doughnut',
+            data: { labels: Array.from(fatMap.keys()), datasets: [{ data: Array.from(fatMap.values()), backgroundColor: ['#facc15', '#475569'], borderWidth: 0, hoverOffset: 15 }] },
+            options: { responsive: true, maintainAspectRatio: false, onClick: (e, active) => { if (active.length) { const fat = Array.from(fatMap.keys())[active[0].index]; setCrossFilter('fat', fat); } }, plugins: { legend: { position: 'bottom', onClick: null }, tooltip: { callbacks: { label: (ctx) => `$${ctx.raw.toLocaleString()} (${((ctx.raw / Array.from(fatMap.values()).reduce((a,b)=>a+b,0))*100).toFixed(1)}%)` } } } }
+        });
+        
+        // Item Type Bar
+        const itemSales = new Map();
+        filteredData.forEach(r => { const it = r["Item Type"]; itemSales.set(it, (itemSales.get(it) || 0) + r.Sales); });
+        const sortedItems = Array.from(itemSales.entries()).sort((a, b) => b[1] - a[1]).slice(0, 12);
+        if (charts.itemTypeBar) charts.itemTypeBar.destroy();
+        charts.itemTypeBar = new Chart(document.getElementById('itemTypeBar'), {
+            type: 'bar',
+            data: { labels: sortedItems.map(i => i[0]), datasets: [{ label: 'Sales ($)', data: sortedItems.map(i => i[1]), backgroundColor: '#facc15', borderRadius: 8, hoverBackgroundColor: '#eab308' }] },
+            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: true, onClick: (e, active) => { if (active.length) { const item = sortedItems[active[0].index][0]; setCrossFilter('itemType', item); } }, plugins: { tooltip: { callbacks: { label: (ctx) => `$${ctx.raw.toLocaleString()}` } } } }
+        });
+        
+        // Size Donut
+        const sizeMap = new Map();
+        filteredData.forEach(r => { const sz = r["Outlet Size"]; if (sz) sizeMap.set(sz, (sizeMap.get(sz) || 0) + r.Sales); });
+        if (charts.sizeDonut) charts.sizeDonut.destroy();
+        charts.sizeDonut = new Chart(document.getElementById('sizeDonut'), {
+            type: 'doughnut',
+            data: { labels: Array.from(sizeMap.keys()), datasets: [{ data: Array.from(sizeMap.values()), backgroundColor: ['#facc15', '#eab308', '#ca8a04'], borderWidth: 0, hoverOffset: 15 }] },
+            options: { responsive: true, maintainAspectRatio: false, onClick: (e, active) => { if (active.length) { const size = Array.from(sizeMap.keys())[active[0].index]; setCrossFilter('size', size); } }, plugins: { legend: { position: 'bottom', onClick: null } } }
+        });
+        
+        // Location Bars
+        const locMap = new Map();
+        filteredData.forEach(r => { const loc = r["Outlet Location Type"]; if (loc) locMap.set(loc, (locMap.get(loc) || 0) + r.Sales); });
+        const maxSales = Math.max(...locMap.values());
+        const locationContainer = document.getElementById('locationBars');
+        locationContainer.innerHTML = '';
+        for (let [loc, sales] of locMap.entries()) {
+            const percent = (sales / maxSales) * 100;
+            const div = document.createElement('div');
+            div.className = 'data-bar';
+            div.innerHTML = `<div class="flex justify-between text-sm mb-1"><span class="font-medium">${loc}</span><span class="font-bold text-gray-800">${formatMoney(sales)}</span></div><div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden"><div class="bg-yellow-400 h-3 rounded-full progress-bar-fill" style="width: 0%"></div></div>`;
+            div.addEventListener('click', () => setCrossFilter('location', loc));
+            locationContainer.appendChild(div);
+            setTimeout(() => { const bar = div.querySelector('.progress-bar-fill'); if (bar) bar.style.width = `${percent}%`; }, 100);
+        }
+        
+        // Fat by Outlet
+        const fatOutletMap = new Map();
+        filteredData.forEach(r => {
+            const outlet = r["Outlet Type"];
+            const fat = standardizeFat(r["Item Fat Content"]);
+            if (!fatOutletMap.has(outlet)) fatOutletMap.set(outlet, { "Low Fat": 0, "Regular": 0 });
+            fatOutletMap.get(outlet)[fat] = (fatOutletMap.get(outlet)[fat] || 0) + r.Sales;
+        });
+        const outlets = Array.from(fatOutletMap.keys());
+        if (charts.fatByOutlet) charts.fatByOutlet.destroy();
+        charts.fatByOutlet = new Chart(document.getElementById('fatByOutlet'), {
+            type: 'bar',
+            data: { labels: outlets, datasets: [{ label: 'Low Fat', data: outlets.map(o => fatOutletMap.get(o)["Low Fat"] || 0), backgroundColor: '#facc15', borderRadius: 8, hoverBackgroundColor: '#eab308' }, { label: 'Regular', data: outlets.map(o => fatOutletMap.get(o)["Regular"] || 0), backgroundColor: '#475569', borderRadius: 8, hoverBackgroundColor: '#334155' }] },
+            options: { responsive: true, maintainAspectRatio: false, onClick: (e, active) => { if (active.length) { const outlet = outlets[active[0].datasetIndex]; setCrossFilter('outletType', outlet); } }, plugins: { tooltip: { callbacks: { label: (ctx) => `$${ctx.raw.toLocaleString()}` } } } }
+        });
+        
+        // Table
+        const outletAgg = new Map();
+        filteredData.forEach(r => {
+            const ot = r["Outlet Type"];
+            if (!outletAgg.has(ot)) outletAgg.set(ot, { sales: 0, items: 0, ratingSum: 0, count: 0, visibilitySum: 0 });
+            const agg = outletAgg.get(ot);
+            agg.sales += r.Sales;
+            agg.items += r.Sales;
+            agg.ratingSum += r.Rating;
+            agg.count++;
+            agg.visibilitySum += (r["Item Visibility"] || 0);
+        });
+        const tableBody = document.getElementById('outletTableBody');
+        tableBody.innerHTML = '';
+        for (let [ot, agg] of outletAgg.entries()) {
+            const row = document.createElement('tr');
+            row.className = 'border-b border-gray-100 table-row';
+            row.innerHTML = `<td class="p-3 font-semibold">${ot}</td><td class="p-3 text-right font-medium">${formatMoney(agg.sales)}</td><td class="p-3 text-right">${Math.round(agg.items).toLocaleString()}</td><td class="p-3 text-right">${formatMoney(agg.sales / agg.count)}</td><td class="p-3 text-right">${(agg.ratingSum / agg.count).toFixed(2)}</td><td class="p-3 text-right">${(agg.visibilitySum / agg.count).toFixed(2)}</td>`;
+            row.addEventListener('click', () => setCrossFilter('outletType', ot));
+            tableBody.appendChild(row);
+        }
+    }
+    
+    function renderDashboard() {
+        renderKPIs();
+        updateCharts();
+        
+        // Show active filter info in a subtle way
+        if (activeFilterValue) {
+            const filterMsg = document.createElement('div');
+            filterMsg.id = 'filterIndicator';
+            filterMsg.className = 'fixed bottom-4 right-4 bg-yellow-400 text-black px-4 py-2 rounded-full text-sm font-semibold shadow-lg z-50';
+            filterMsg.innerHTML = `<i class="fas fa-filter mr-2"></i>Filtered by: ${activeFilterType}: ${activeFilterValue} | Click KPI to reset`;
+            const existing = document.getElementById('filterIndicator');
+            if (existing) existing.remove();
+            document.body.appendChild(filterMsg);
+            setTimeout(() => { if (filterMsg) filterMsg.style.opacity = '0.7'; }, 3000);
+        } else {
+            const existing = document.getElementById('filterIndicator');
+            if (existing) existing.remove();
+        }
+    }
+    
+    function loadExcelFile(file) {
+        document.getElementById('uploadZone').style.display = 'none';
+        document.getElementById('loadingState').style.display = 'flex';
+        
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const sheet = workbook.Sheets[workbook.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(sheet);
+            originalData = processExcelData(rows);
+            filteredData = [...originalData];
+            
+            setTimeout(() => {
+                document.getElementById('loadingState').style.display = 'none';
+                document.getElementById('dashboardContent').style.display = 'block';
+                renderDashboard();
+            }, 500);
+        };
+        reader.onerror = function() {
+            document.getElementById('loadingState').innerHTML = '<div class="text-center text-red-500"><i class="fas fa-exclamation-triangle text-4xl mb-2"></i><p>Error loading file. Please try again.</p></div>';
+        };
+        reader.readAsArrayBuffer(file);
+    }
+    
+    // File upload handlers
+    const fileInput = document.getElementById('fileInput');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const uploadZone = document.getElementById('uploadZone');
+    
+    uploadBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => { if (e.target.files[0]) loadExcelFile(e.target.files[0]); });
+    
+    uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+    uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+    uploadZone.addEventListener('drop', (e) => { e.preventDefault(); uploadZone.classList.remove('drag-over'); if (e.dataTransfer.files[0]) loadExcelFile(e.dataTransfer.files[0]); });
+</script>
+</body>
+</html>
